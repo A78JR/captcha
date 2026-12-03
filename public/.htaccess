@@ -17,3 +17,13 @@ RewriteEngine On
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d
 RewriteRule ^ index.php [QSA,L]
+
+# Acentos certos mesmo em páginas sem charset.
+AddCharset UTF-8 .js .css
+
+# captcha.js e captcha.css: o navegador confere se mudou antes de usar a cópia guardada (textos novos chegam logo).
+<IfModule mod_headers.c>
+  <FilesMatch "^captcha\.(js|css)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>
