@@ -2,9 +2,10 @@
  * Captcha de encaixe do Lingoist (https://captcha.lingoist.com.br/captcha.js).
  *
  * Uso no site:
- *   <div data-captcha-site="idioma" data-captcha-nonce="<código da sessão>" data-captcha-enviar="1"></div>
+ *   <div data-captcha-site="idioma" data-captcha-nonce="<código da sessão>" data-captcha-idioma="es" data-captcha-enviar="1"></div>
  *   <script src="https://captcha.lingoist.com.br/captcha.js" defer></script>
  *
+ * data-captcha-idioma (pt, es, en ou fr) escolhe a língua dos textos; sem ele, vale o lang da página.
  * Dentro do <form> mais próximo, o captcha cria o campo oculto captcha_passe. Ao acertar, preenche o campo,
  * dispara o evento "captcha:passou" no div (detail.passe) e, com data-captcha-enviar="1", envia o formulário.
  * O site confere o passe no servidor (assinatura Ed25519, nome do site, nonce e validade).
@@ -19,7 +20,65 @@
     return s ? s.replace(/\/captcha\.js.*$/, '') : 'https://captcha.lingoist.com.br';
   })();
 
+  // Textos nos idiomas dos sites (pt, es, en, fr). O idioma vem de data-captcha-idioma ou, sem ele,
+  // do lang da página (o seletor de idioma de cada site já troca o lang do <html>).
+  var TEXTOS = {
+    pt: {
+      grupo: 'Verificação contra robôs',
+      titulo: 'Leve o objeto cinza ao lugar certo',
+      outro: 'Outro desafio',
+      carregando: 'Carregando…',
+      aguarde: 'Muitas tentativas. Espere alguns minutos e tente de novo.',
+      falhou: 'Não foi possível carregar o desafio. Tente “Outro desafio”.',
+      objeto: 'Objeto cinza: pegue e solte em cima do objeto igual, com a mesma inclinação',
+      verificado: 'Verificado',
+      errou: 'Não foi dessa vez. Vem outro desafio.'
+    },
+    es: {
+      grupo: 'Verificación contra robots',
+      titulo: 'Lleva el objeto gris al lugar correcto',
+      outro: 'Otro desafío',
+      carregando: 'Cargando…',
+      aguarde: 'Demasiados intentos. Espera unos minutos e inténtalo de nuevo.',
+      falhou: 'No se pudo cargar el desafío. Prueba con “Otro desafío”.',
+      objeto: 'Objeto gris: tómalo y suéltalo encima del objeto igual, con la misma inclinación',
+      verificado: 'Verificado',
+      errou: 'Esta vez no. Ahí viene otro desafío.'
+    },
+    en: {
+      grupo: 'Robot check',
+      titulo: 'Move the gray object to the right spot',
+      outro: 'New challenge',
+      carregando: 'Loading…',
+      aguarde: 'Too many attempts. Wait a few minutes and try again.',
+      falhou: 'Could not load the challenge. Try “New challenge”.',
+      objeto: 'Gray object: pick it up and drop it on the matching object with the same tilt',
+      verificado: 'Verified',
+      errou: 'Not quite. Here comes another challenge.'
+    },
+    fr: {
+      grupo: 'Vérification anti-robots',
+      titulo: 'Placez l’objet gris au bon endroit',
+      outro: 'Autre défi',
+      carregando: 'Chargement…',
+      aguarde: 'Trop de tentatives. Attendez quelques minutes et réessayez.',
+      falhou: 'Impossible de charger le défi. Essayez « Autre défi ».',
+      objeto: 'Objet gris : prenez-le et déposez-le sur l’objet identique, avec la même inclinaison',
+      verificado: 'Vérifié',
+      errou: 'Pas cette fois. Voici un autre défi.'
+    }
+  };
 
+  // "es-MX" → "es"; idioma desconhecido → português.
+  function idiomaDe(raiz) {
+    var pedido = raiz.getAttribute('data-captcha-idioma');
+    if (!pedido) {
+      var comLang = raiz.closest('[lang]');
+      pedido = comLang ? comLang.getAttribute('lang') : '';
+    }
+    var codigo = String(pedido || '').toLowerCase().slice(0, 2);
+    return TEXTOS[codigo] ? codigo : 'pt';
+  }
 
   // O estilo vem num arquivo (captcha.css): os sites usam CSP sem estilo embutido.
   function estilo() {
@@ -50,6 +109,8 @@
     this.site = raiz.getAttribute('data-captcha-site') || '';
     this.nonce = raiz.getAttribute('data-captcha-nonce') || '';
     this.enviar = raiz.getAttribute('data-captcha-enviar') === '1';
+    this.idioma = idiomaDe(raiz);
+    this.t = TEXTOS[this.idioma];
     this.montar();
     this.novo();
   }
@@ -59,8 +120,9 @@
     r.innerHTML = '';
     var c = this.caixa = el('div', 'clg', r);
     c.setAttribute('role', 'group');
-    c.setAttribute('aria-label', 'Verificação contra robôs');
-    el('div', 'clg-titulo', c).textContent = 'Leve o objeto cinza ao lugar certo';
+    c.setAttribute('aria-label', this.t.grupo);
+    c.setAttribute('lang', this.idioma);
+    el('div', 'clg-titulo', c).textContent = this.t.titulo;
     this.palco = el('div', 'clg-palco', c);
     this.palco.tabIndex = -1;
     this.bandeja = el('div', 'clg-bandeja', c);
@@ -69,7 +131,7 @@
     var pe = el('div', 'clg-pe', c);
     var outro = el('button', '', pe);
     outro.type = 'button';
-    outro.textContent = 'Outro desafio';
+    outro.textContent = this.t.outro;
     outro.addEventListener('click', this.novo.bind(this));
     el('span', '', pe).textContent = 'Lingoist';
     var form = r.closest('form');
@@ -95,11 +157,11 @@
     this.feito = false;
     this.ocupado = true;
     if (this.campo) this.campo.value = '';
-    this.aviso('Carregando…');
+    this.aviso(this.t.carregando);
     post('/api/desafio', { site: this.site, nonce: this.nonce }).then(function (d) {
       self.ocupado = false;
       if (!d || !d.ok) {
-        self.aviso(d && d.erro === 'aguarde' ? 'Muitas tentativas. Espere alguns minutos e tente de novo.' : 'Não foi possível carregar o desafio. Tente “Outro desafio”.', true);
+        self.aviso(d && d.erro === 'aguarde' ? self.t.aguarde : self.t.falhou, true);
         return;
       }
       self.d = d;
@@ -118,7 +180,7 @@
       self.bandeja.innerHTML = '';
       var b = self.botao = el('button', 'clg-objeto', self.bandeja);
       b.type = 'button';
-      b.setAttribute('aria-label', 'Objeto cinza: pegue e solte em cima do objeto igual, com a mesma inclinação');
+      b.setAttribute('aria-label', self.t.objeto);
       var img = el('img', '', b);
       img.alt = '';
       img.draggable = false;
@@ -276,7 +338,7 @@
         self.palco.classList.add('clg-feito');
         var v = el('div', 'clg-visto', self.palco);
         v.setAttribute('role', 'img');
-        v.setAttribute('aria-label', 'Verificado');
+        v.setAttribute('aria-label', self.t.verificado);
         v.innerHTML = '<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46"/><path d="M28 52l15 15 30-32"/></svg>';
         self.aviso('');
         if (self.campo) self.campo.value = r.passe;
@@ -287,7 +349,7 @@
       self.caixa.classList.remove('clg-treme');
       void self.caixa.offsetWidth;
       self.caixa.classList.add('clg-treme');
-      self.aviso('Não foi dessa vez. Vem outro desafio.', true);
+      self.aviso(self.t.errou, true);
       setTimeout(function () { self.novo(); }, 1300);
     });
   };
