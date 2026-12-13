@@ -41,6 +41,31 @@ final class RepositorioSites
         return $sites;
     }
 
+    /**
+     * A origem do navegador está entre as do site? Aceita também "https://*.lingoist.com.br" (Alfredo, 2026-12-13:
+     * «nenhum outro subdominio venha a ter este tipo de problema»): o * vale um nome só (letras, números e hífen),
+     * então todo subdomínio novo do sistema entra sem mudar o captcha, e nada de fora do domínio passa.
+     * @param list<string> $origens
+     */
+    public static function aceita(array $origens, string $origem): bool
+    {
+        if ($origem === '') {
+            return false;
+        }
+        foreach ($origens as $o) {
+            if ($o === $origem) {
+                return true;
+            }
+            if (str_contains($o, '*.')) {
+                $regex = '#^' . str_replace('\\*', '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?', preg_quote($o, '#')) . '$#D';
+                if (preg_match($regex, $origem) === 1) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     /** @param array<string, mixed> $linha */
     private static function montar(array $linha): array
     {

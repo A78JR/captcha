@@ -53,6 +53,17 @@ final class ApiTest extends TesteComBanco
         return (string) json_encode($pontos);
     }
 
+    /** [2026-12-13] Subdomínio novo do idioma (italiano) recebe o desafio com CORS; origem de fora, não. */
+    public function testSubdominioNovoDoIdiomaRecebeODesafio(): void
+    {
+        $pedir = fn (string $origem) => $this->app->atender(new \Captcha\Nucleo\Requisicao('POST', '/api/desafio', [],
+            ['site' => 'idioma', 'nonce' => self::NONCE], ['origin' => $origem], '203.0.113.9', true));
+        $r = $pedir('https://italiano.lingoist.com.br');
+        self::assertSame(200, $r->status);
+        self::assertSame('https://italiano.lingoist.com.br', $r->cabecalho('Access-Control-Allow-Origin'));
+        self::assertSame(403, $pedir('https://italiano.lingoist.com.br.evil.com')->status);
+    }
+
     public function testFluxoCompletoDaOPasseQueOSiteAceitaUmaVez(): void
     {
         $d = $this->novoDesafio();
