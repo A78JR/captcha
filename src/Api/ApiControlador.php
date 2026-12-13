@@ -8,6 +8,7 @@ use Captcha\Desafio\Conferencia;
 use Captcha\Desafio\Desafio;
 use Captcha\Desafio\Pintor;
 use Captcha\Desafio\Plano;
+use Captcha\Desafio\RepositorioSites;
 use Captcha\Nucleo\Requisicao;
 use Captcha\Nucleo\Resposta;
 use Captcha\Nucleo\Roteador;
@@ -52,7 +53,7 @@ final class ApiControlador
             return $this->json($q, null, ['ok' => false, 'erro' => 'site desconhecido'], 404);
         }
         $origem = $q->cabecalho('origin');
-        if ($origem !== '' && !in_array($origem, $site['origens'], true)) {
+        if ($origem !== '' && !RepositorioSites::aceita($site['origens'], $origem)) {
             return $this->json($q, null, ['ok' => false, 'erro' => 'origem não autorizada'], 403);
         }
         $nonce = $q->entrada('nonce');
@@ -167,7 +168,7 @@ final class ApiControlador
     {
         $resposta = Resposta::json($dados, $status)->comCabecalho('Cache-Control', 'no-store')->comCabecalho('Vary', 'Origin');
         $origem = $q->cabecalho('origin');
-        if ($origem !== '' && $origens !== null && in_array($origem, $origens, true)) {
+        if ($origens !== null && RepositorioSites::aceita($origens, $origem)) {
             $resposta = $resposta->comCabecalho('Access-Control-Allow-Origin', $origem);
         }
         return $resposta;
