@@ -47,4 +47,13 @@ final class OrigensTest extends TestCase
         self::assertStringContainsString("origens = 'https://*.lingoist.com.br'", $sql);
         self::assertStringContainsString("WHERE slug = 'idioma'", $sql);
     }
+
+    public function testJogosDaRaizTemSiteProprio(): void
+    {
+        $sql = (string) file_get_contents(dirname(__DIR__) . '/db/migracoes/007_site_jogos.sql');
+        self::assertStringContainsString("('jogos', 'Jogos (lingoist.com.br/game)', 'https://lingoist.com.br')", $sql);
+        // a raiz não entra pelo curinga dos subdomínios
+        self::assertFalse(RepositorioSites::aceita(['https://*.lingoist.com.br'], 'https://lingoist.com.br'));
+        self::assertTrue(RepositorioSites::aceita(['https://lingoist.com.br'], 'https://lingoist.com.br'));
+    }
 }
