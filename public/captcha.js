@@ -87,6 +87,11 @@
     l.id = 'clg-estilo';
     l.rel = 'stylesheet';
     l.href = BASE + '/captcha.css?v=2';
+    var tentativa = 0;
+    l.onerror = function () {
+      if (tentativa >= ESPERAS.length) return;
+      setTimeout(function () { l.href = BASE + '/captcha.css?v=2&t=' + (++tentativa); }, ESPERAS[tentativa]);
+    };
     document.head.appendChild(l);
   }
 
@@ -97,11 +102,43 @@
     return e;
   }
 
-  function post(caminho, dados) {
+  /*
+   * A proteção contra robôs da hospedagem às vezes responde um pedido com a página «One moment, please...» (HTML) ou
+   * com um 415 vazio, sem deixar o pedido chegar ao captcha (Alfredo, 2026-12-23: login dos idiomas falhando no
+   * celular). Esses pedidos nunca chegaram ao servidor, então repetir é seguro: tenta de novo com espera crescente.
+   */
+  var ESPERAS = [400, 1000, 2000, 3500];
+
+  function esperar(ms) {
+    return new Promise(function (ok) { setTimeout(ok, ms); });
+  }
+
+  function post(caminho, dados, tentativa) {
+    tentativa = tentativa || 0;
     var corpo = new URLSearchParams();
     Object.keys(dados).forEach(function (k) { corpo.append(k, dados[k]); });
+    var deNovo = function () {
+      if (tentativa >= ESPERAS.length) return { ok: false };
+      return esperar(ESPERAS[tentativa]).then(function () { return post(caminho, dados, tentativa + 1); });
+    };
     return fetch(BASE + caminho, { method: 'POST', body: corpo, credentials: 'omit', mode: 'cors' })
-      .then(function (r) { return r.json().catch(function () { return { ok: false }; }); });
+      .then(function (r) {
+        // Resposta do captcha é sempre JSON; outra coisa é a hospedagem barrando o pedido no caminho.
+        return r.json().then(function (j) { return j && typeof j === 'object' ? j : deNovo(); }, deNovo);
+      }, deNovo);
+  }
+
+  /** Imagem que a hospedagem barrou no caminho (erro ao carregar): pede de novo, com espera crescente. */
+  function imagem(img, url) {
+    var tentativa = 0;
+    img.onerror = function () {
+      if (tentativa >= ESPERAS.length || img.getAttribute('data-clg-src') !== url) return;
+      setTimeout(function () {
+        if (img.getAttribute('data-clg-src') === url) { img.removeAttribute('src'); img.src = url; }
+      }, ESPERAS[tentativa++]);
+    };
+    img.setAttribute('data-clg-src', url);
+    img.src = url;
   }
 
   function Captcha(raiz) {
@@ -175,7 +212,7 @@
         var i = el('img', 'clg-fundo clg-' + k, p);
         i.alt = '';
         i.draggable = false;
-        i.src = d[k];
+        imagem(i, d[k]);
       });
       self.bandeja.innerHTML = '';
       var b = self.botao = el('button', 'clg-objeto', self.bandeja);
@@ -184,7 +221,7 @@
       var img = el('img', '', b);
       img.alt = '';
       img.draggable = false;
-      img.src = d.objeto;
+      imagem(img, d.objeto);
       b.addEventListener('pointerdown', self.apertou.bind(self));
       b.addEventListener('keydown', function (e) {
         if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); self.pegarTeclado(); }
@@ -200,7 +237,7 @@
     this.pegando = post('/api/pegar', { id: this.d.id }).then(function (r) {
       if (r && r.ok) {
         self.inclinado = r.inclinado;
-        if (self.mao) self.mao.querySelector('img').src = r.inclinado;
+        if (self.mao) imagem(self.mao.querySelector('img'), r.inclinado);
       } else if (r && r.novo) {
         self.novo();
       }
@@ -216,7 +253,7 @@
     m.style.width = m.style.height = tam + 'px';
     var img = el('img', '', m);
     img.alt = '';
-    img.src = this.inclinado || this.d.objeto;
+    imagem(img, this.inclinado || this.d.objeto);
     this.botao.style.visibility = 'hidden';
   };
 
@@ -327,7 +364,7 @@
     solto.style.width = tam + '%';
     solto.style.left = (x / d.largura * 100 - tam / 2) + '%';
     solto.style.top = (y / d.altura * 100 - tam * d.largura / d.altura / 2) + '%';
-    solto.src = this.inclinado || d.objeto;
+    imagem(solto, this.inclinado || d.objeto);
     this.soltarMao();
     this.botao.remove();
     (this.pegando || this.pegar()).then(function () {
